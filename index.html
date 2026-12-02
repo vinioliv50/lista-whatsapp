@@ -1,0 +1,166 @@
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lista WhatsApp</title>
+<style>
+body{font-family:Arial;background:#f3f6f5;margin:0;padding:25px;color:#263238}
+main{max-width:800px;margin:auto;background:white;padding:25px;border-radius:14px}
+h1{color:#075e54}
+label{display:block;font-weight:bold;margin:20px 0 8px}
+textarea{width:100%;box-sizing:border-box;padding:12px;border:1px solid #ccc;border-radius:8px;min-height:140px;font:15px Arial}
+button,.link{border:0;border-radius:8px;padding:12px 17px;background:#128c7e;color:white;font-weight:bold;cursor:pointer;text-decoration:none;display:inline-block}
+.link.opened{background:#64748b}
+.secondary{background:#e8f2ef;color:#075e54}
+.item{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:13px 0;border-bottom:1px solid #eee}
+.hint{color:#64748b;font-size:13px}
+#error{color:#b42318}
+@media(max-width:550px){.item{align-items:flex-start;flex-direction:column}}
+</style>
+</head>
+<body>
+<main>
+<h1>Lista de conversas WhatsApp</h1>
+<p>Cole os números, escreva a mensagem e abra as conversas sem salvar os contatos.</p>
+
+<label>Números de telefone</label>
+<textarea id="numbers" placeholder="97023-9943&#10;(11) 97561-9685"></textarea>
+<p class="hint">Um número por linha. Hífens, espaços e parênteses serão ignorados.</p>
+
+<label>Mensagem</label>
+<textarea id="message" placeholder="Digite sua mensagem..."></textarea>
+
+<br><br>
+<button onclick="generate()">Gerar conversas</button>
+<button class="secondary" onclick="clearAll()">Limpar tudo</button>
+
+<p id="status"></p>
+<div id="results"></div>
+
+<p class="hint">
+Números sem DDD recebem automaticamente o DDD 21.
+O DDI 55 também é acrescentado automaticamente.
+Os dados ficam salvos neste navegador.
+</p>
+</main>
+
+<script>
+const numbers=document.getElementById('numbers');
+const message=document.getElementById('message');
+const results=document.getElementById('results');
+const status=document.getElementById('status');
+
+let opened=JSON.parse(localStorage.getItem('wa_opened')||'[]');
+
+numbers.value=localStorage.getItem('wa_numbers')||'';
+message.value=localStorage.getItem('wa_message')||'';
+
+numbers.addEventListener('input',save);
+message.addEventListener('input',save);
+
+function save(){
+ localStorage.setItem('wa_numbers',numbers.value);
+ localStorage.setItem('wa_message',message.value);
+}
+
+function normalize(raw){
+ let d=raw.replace(/\D/g,'');
+ if(d.startsWith('0055'))d=d.slice(2);
+
+ if(d.startsWith('55')&&(d.length===12||d.length===13)){
+ }else if(d.length===10||d.length===11){
+ d='55'+d;
+ }else if(d.length===8||d.length===9){
+ d='5521'+d;
+ }else{
+ return null;
+ }
+
+ let area=d.slice(2,4);
+ let phone=d.slice(4);
+
+ if(!/^[1-9][0-9]$/.test(area)||!(/^\d{8,9}$/.test(phone)))return null;
+
+ return d;
+}
+
+function generate(){
+ save();
+ results.innerHTML='';
+ status.textContent='';
+
+ let lines=numbers.value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+ let msg=message.value;
+
+ if(!lines.length){status.textContent='Digite os números.';return}
+ if(!msg.trim()){status.textContent='Digite a mensagem.';return}
+
+ let valid=[];
+ let invalid=[];
+ let seen=new Set();
+
+ lines.forEach((line,i)=>{
+ let phone=normalize(line);
+ if(!phone)invalid.push('Linha '+(i+1)+': '+line);
+ else if(!seen.has(phone)){
+ seen.add(phone);
+ valid.push(phone);
+ }
+ });
+
+ let title=document.createElement('h2');
+ title.textContent='Conversas geradas ('+valid.length+')';
+ results.appendChild(title);
+
+ valid.forEach((phone,i)=>{
+ let row=document.createElement('div');
+ row.className='item';
+
+ let info=document.createElement('strong');
+ info.textContent=(i+1)+'. +'+phone.slice(0,2)+' ('+phone.slice(2,4)+') '+phone.slice(4);
+
+ let link=document.createElement('a');
+ link.className='link';
+ link.textContent='Abrir conversa';
+ link.href='https://wa.me/'+phone+'?text='+encodeURIComponent(msg);
+ link.target='_blank';
+ link.rel='noopener noreferrer';
+
+ if(opened.includes(phone))link.classList.add('opened');
+
+ link.addEventListener('click',()=>{
+ opened=Array.from(new Set([...opened,phone]));
+ localStorage.setItem('wa_opened',JSON.stringify(opened));
+ link.classList.add('opened');
+ });
+
+ row.append(info,link);
+ results.appendChild(row);
+ });
+
+ if(invalid.length){
+ let errors=document.createElement('p');
+ errors.id='error';
+ errors.textContent='Números inválidos: '+invalid.join(' | ');
+ results.appendChild(errors);
+ }
+
+ status.textContent=valid.length+' conversa(s) pronta(s).';
+}
+
+function clearAll(){
+ if(!confirm('Deseja apagar os números, mensagem e histórico de links abertos?'))return;
+ numbers.value='';
+ message.value='';
+ opened=[];
+ localStorage.removeItem('wa_numbers');
+ localStorage.removeItem('wa_message');
+ localStorage.removeItem('wa_opened');
+ results.innerHTML='';
+ status.textContent='';
+}
+</script>
+</body>
+</html>
